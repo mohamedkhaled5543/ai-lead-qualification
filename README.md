@@ -9,6 +9,8 @@ scoring model in the browser.
 Built by [Mohammed Khaled Hassan](https://github.com/mohamedkhaled5543) — AI
 Engineer (Generative AI · LLMs · RAG · Agentic AI · AI Automation).
 
+![LeadPulse AI dashboard](docs/screenshots/dashboard.png)
+
 ## The problem
 
 Sales teams lose deals in the first hour: hot leads wait in an inbox next to
@@ -151,7 +153,14 @@ fallback was additionally verified to match the GUI engine score-for-score.
 
 ## Screenshots
 
-> _Dashboard and workflow screenshots to be added after deployment._
+### Dashboard — KPIs, tier distribution and score bands
+![Dashboard](docs/screenshots/dashboard.png)
+
+### Lead pipeline — search, tier filters and follow-up queue
+![Lead pipeline](docs/screenshots/pipeline.png)
+
+### Lead detail — structured reasoning, next action and follow-up message
+![Lead detail](docs/screenshots/lead-detail.png)
 > The GUI runs locally in seconds (see above) — KPI cards, tier charts,
 > pipeline table, lead reasoning drawer and follow-up queue included.
 
