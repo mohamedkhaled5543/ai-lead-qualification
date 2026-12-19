@@ -1,0 +1,542 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>LeadPulse AI — Lead Qualification & Sales Automation</title>
+<meta name="description" content="AI lead qualification dashboard: score leads HOT/WARM/COLD by buying intent, budget fit and urgency, with follow-up routing.">
+<style>
+  :root{
+    --bg:#050a0c; --bg2:#081114; --surface:#0b171b; --surface2:#0e1f25;
+    --border:#17323a; --text:#e8f4f4; --muted:#8fb3b8; --teal:#2dd4bf;
+    --teal-dim:#134e4a; --gold:#d4af37; --hot:#f87171; --warm:#fbbf24; --cold:#60a5fa;
+    --radius:14px; --shadow:0 10px 30px rgba(0,0,0,.45);
+  }
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  body{margin:0;font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:
+    radial-gradient(900px 500px at 85% -10%,rgba(45,212,191,.14),transparent 60%),
+    radial-gradient(700px 420px at -10% 20%,rgba(212,175,55,.07),transparent 55%),var(--bg);
+    color:var(--text);min-height:100vh}
+  a{color:var(--teal)}
+  button{font:inherit;cursor:pointer}
+  :focus-visible{outline:2px solid var(--teal);outline-offset:2px}
+  .skip{position:absolute;left:-9999px}.skip:focus{left:12px;top:12px;background:var(--surface2);padding:8px 12px;z-index:99;border-radius:8px}
+  header{position:sticky;top:0;z-index:40;backdrop-filter:blur(12px);background:rgba(5,10,12,.82);border-bottom:1px solid var(--border)}
+  .bar{max-width:1280px;margin:0 auto;padding:14px 20px;display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+  .logo{display:flex;align-items:center;gap:11px;font-weight:800;letter-spacing:.02em}
+  .logo-mark{width:36px;height:36px;border-radius:10px;display:grid;place-items:center;background:linear-gradient(135deg,var(--teal),#0f766e);color:#04211d;font-weight:900;box-shadow:0 0 22px rgba(45,212,191,.35)}
+  .logo small{display:block;color:var(--muted);font-weight:500;font-size:.72rem}
+  nav{display:flex;gap:6px;margin-left:auto;flex-wrap:wrap}
+  nav a{color:var(--muted);text-decoration:none;padding:8px 12px;border-radius:9px;font-size:.92rem}
+  nav a:hover{color:var(--text);background:var(--surface2)}
+  .btn{border:1px solid var(--border);background:var(--surface2);color:var(--text);padding:9px 15px;border-radius:10px;font-weight:600}
+  .btn:hover{border-color:var(--teal)}
+  .btn-primary{background:linear-gradient(135deg,var(--teal),#14b8a6);color:#03211c;border:none}
+  .btn-primary:hover{filter:brightness(1.08)}
+  main{max-width:1280px;margin:0 auto;padding:26px 20px 60px}
+  .hero{display:flex;justify-content:space-between;gap:20px;align-items:flex-end;flex-wrap:wrap;margin-bottom:22px}
+  h1{font-size:clamp(1.7rem,3.4vw,2.5rem);margin:0 0 6px;background:linear-gradient(92deg,#fff,#a7f3ea 55%,var(--teal));-webkit-background-clip:text;background-clip:text;color:transparent}
+  .hero p{color:var(--muted);margin:0;max-width:640px;line-height:1.55}
+  .hero-actions{display:flex;gap:10px;flex-wrap:wrap}
+  .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:14px;margin-bottom:18px}
+  .card{background:linear-gradient(180deg,var(--surface2),var(--surface));border:1px solid var(--border);border-radius:var(--radius);padding:18px;box-shadow:var(--shadow)}
+  .kpi .num{font-size:2rem;font-weight:800;line-height:1}
+  .kpi .lbl{color:var(--muted);font-size:.85rem;margin-top:7px}
+  .kpi .delta{font-size:.78rem;margin-top:5px;color:var(--teal)}
+  .dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px}
+  .grid{display:grid;grid-template-columns:1.65fr 1fr;gap:16px;align-items:start}
+  @media(max-width:920px){.grid{grid-template-columns:1fr}}
+  h2{font-size:1.05rem;margin:0 0 4px}
+  .sub{color:var(--muted);font-size:.86rem;margin:0 0 14px}
+  .toolbar{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px}
+  .toolbar input[type=search],.toolbar select,.field input,.field select,.field textarea{
+    background:var(--bg2);border:1px solid var(--border);color:var(--text);border-radius:10px;padding:10px 12px;font:inherit}
+  .toolbar input[type=search]{flex:1;min-width:180px}
+  .chip{border:1px solid var(--border);background:transparent;color:var(--muted);padding:8px 13px;border-radius:999px;font-weight:600}
+  .chip[aria-pressed=true]{color:#03211c;background:var(--teal);border-color:var(--teal)}
+  table{width:100%;border-collapse:collapse;font-size:.92rem}
+  th{color:var(--muted);text-align:left;font-weight:600;padding:9px 8px;border-bottom:1px solid var(--border);white-space:nowrap}
+  td{padding:11px 8px;border-bottom:1px solid rgba(23,50,58,.6);vertical-align:middle}
+  tbody tr{cursor:pointer} tbody tr:hover{background:rgba(45,212,191,.05)}
+  .lead-name{font-weight:700}.lead-co{color:var(--muted);font-size:.82rem}
+  .badge{display:inline-block;padding:3px 10px;border-radius:999px;font-size:.74rem;font-weight:800;letter-spacing:.05em}
+  .badge-HOT{background:rgba(248,113,113,.16);color:var(--hot);border:1px solid rgba(248,113,113,.45)}
+  .badge-WARM{background:rgba(251,191,36,.14);color:var(--warm);border:1px solid rgba(251,191,36,.45)}
+  .badge-COLD{background:rgba(96,165,250,.14);color:var(--cold);border:1px solid rgba(96,165,250,.45)}
+  .scorebar{height:7px;background:var(--bg2);border-radius:99px;overflow:hidden;min-width:74px}
+  .scorebar i{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,#0f766e,var(--teal))}
+  .empty{color:var(--muted);text-align:center;padding:34px 10px}
+  .charts{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:16px}
+  @media(max-width:640px){.charts{grid-template-columns:1fr}}
+  .legend{display:flex;flex-direction:column;gap:7px;font-size:.88rem;color:var(--muted)}
+  .donut-wrap{display:flex;align-items:center;gap:18px;flex-wrap:wrap}
+  .queue-item{display:flex;gap:11px;padding:12px 0;border-bottom:1px solid rgba(23,50,58,.6)}
+  .queue-item:last-child{border-bottom:none}
+  .queue-item .when{color:var(--gold);font-size:.78rem;font-weight:700;white-space:nowrap;padding-top:2px}
+  .queue-item p{margin:2px 0 0;color:var(--muted);font-size:.86rem;line-height:1.45}
+  dialog{border:1px solid var(--border);background:var(--surface);color:var(--text);border-radius:18px;padding:0;max-width:620px;width:calc(100% - 32px);box-shadow:var(--shadow)}
+  dialog::backdrop{background:rgba(2,6,8,.72);backdrop-filter:blur(3px)}
+  .dialog-body{padding:24px}
+  .dialog-head{display:flex;justify-content:space-between;align-items:flex-start;gap:14px;margin-bottom:6px}
+  .icon-btn{background:transparent;border:1px solid var(--border);color:var(--text);width:34px;height:34px;border-radius:9px;font-size:1rem}
+  .form-grid{display:grid;grid-template-columns:1fr 1fr;gap:13px}
+  @media(max-width:560px){.form-grid{grid-template-columns:1fr}}
+  .field{display:flex;flex-direction:column;gap:6px}
+  .field.full{grid-column:1/-1}
+  .field label{font-size:.85rem;color:var(--muted);font-weight:600}
+  .field textarea{min-height:92px;resize:vertical}
+  .result{margin-top:16px;border:1px solid var(--teal-dim);background:rgba(45,212,191,.07);border-radius:12px;padding:15px;display:none}
+  .result.show{display:block}
+  .reasoning{margin:8px 0;padding-left:18px;color:var(--muted);font-size:.88rem;line-height:1.6}
+  .msg{background:var(--bg2);border:1px solid var(--border);border-radius:10px;padding:12px;font-size:.92rem;line-height:1.55}
+  .drawer-meta{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:14px 0;font-size:.92rem}
+  .drawer-meta div{background:var(--bg2);border:1px solid var(--border);border-radius:10px;padding:10px 12px}
+  .drawer-meta span{display:block;color:var(--muted);font-size:.76rem;margin-bottom:3px}
+  .toast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%) translateY(80px);background:var(--surface2);border:1px solid var(--teal-dim);color:var(--text);padding:12px 18px;border-radius:12px;box-shadow:var(--shadow);transition:transform .3s;z-index:80;max-width:calc(100% - 32px)}
+  .toast.show{transform:translateX(-50%) translateY(0)}
+  footer{max-width:1280px;margin:0 auto;padding:0 20px 34px;color:var(--muted);font-size:.86rem;line-height:1.6}
+  .table-wrap{overflow-x:auto}
+</style>
+</head>
+<body>
+<a class="skip" href="#leads">Skip to leads</a>
+<header>
+  <div class="bar">
+    <div class="logo"><span class="logo-mark" aria-hidden="true">LP</span>
+      <span>LeadPulse AI<small>Lead qualification &amp; sales automation</small></span></div>
+    <nav aria-label="Primary">
+      <a href="#overview">Overview</a><a href="#leads">Pipeline</a>
+      <a href="#queue">Follow-ups</a><a href="#settings">Settings</a>
+    </nav>
+    <button class="btn btn-primary" id="openAdd" type="button">+ Add Lead</button>
+  </div>
+</header>
+
+<main id="overview">
+  <section class="hero">
+    <div>
+      <h1>Every lead scored. Every follow-up routed.</h1>
+      <p>Leads are qualified HOT, WARM or COLD by buying intent, budget fit and urgency —
+         the same scoring model the n8n workflow runs, with structured reasoning and a ready-to-send follow-up.</p>
+    </div>
+    <div class="hero-actions">
+      <button class="btn" id="exportCsv" type="button">Export CSV</button>
+      <button class="btn" id="resetDemo" type="button">Reset demo data</button>
+    </div>
+  </section>
+
+  <section class="kpis" aria-label="Key metrics" id="kpis"></section>
+
+  <section class="charts">
+    <div class="card">
+      <h2>Tier distribution</h2><p class="sub">Where the pipeline stands right now</p>
+      <div class="donut-wrap"><div id="donut" role="img" aria-label="Donut chart of lead tiers"></div>
+      <div class="legend" id="donutLegend"></div></div>
+    </div>
+    <div class="card">
+      <h2>Score distribution</h2><p class="sub">Leads per 20-point score band</p>
+      <div id="bars" role="img" aria-label="Bar chart of score bands"></div>
+    </div>
+  </section>
+
+  <div class="grid">
+    <section class="card" id="leads" aria-label="Lead pipeline">
+      <h2>Lead pipeline</h2>
+      <p class="sub">Click a lead for full reasoning, next action and follow-up message.</p>
+      <div class="toolbar">
+        <input type="search" id="search" placeholder="Search name, company, source..." aria-label="Search leads">
+        <div role="group" aria-label="Filter by tier" id="tierFilters">
+          <button class="chip" type="button" data-tier="ALL" aria-pressed="true">All</button>
+          <button class="chip" type="button" data-tier="HOT" aria-pressed="false">HOT</button>
+          <button class="chip" type="button" data-tier="WARM" aria-pressed="false">WARM</button>
+          <button class="chip" type="button" data-tier="COLD" aria-pressed="false">COLD</button>
+        </div>
+        <select id="sortBy" aria-label="Sort leads">
+          <option value="score">Sort: score</option>
+          <option value="newest">Sort: newest</option>
+          <option value="budget">Sort: budget</option>
+        </select>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Lead</th><th>Tier</th><th>Score</th><th>Budget</th><th>Timeline</th><th>Source</th></tr></thead>
+          <tbody id="leadRows"></tbody>
+        </table>
+        <div class="empty" id="emptyState" hidden>No leads match this view. Add a lead or clear the filters.</div>
+      </div>
+    </section>
+
+    <aside>
+      <section class="card" id="queue" aria-label="Follow-up queue" style="margin-bottom:16px">
+        <h2>Follow-up queue</h2>
+        <p class="sub">Routing generated by tier: HOT = call now, WARM = nurture sequence, COLD = long-term memory.</p>
+        <div id="queueList"></div>
+      </section>
+      <section class="card" id="settings" aria-label="Settings">
+        <h2>Automation settings</h2>
+        <p class="sub">Optional: POST every new lead to your n8n webhook
+          (<code>workflow/ai-lead-qualification.n8n.json</code>). Scoring still works offline if the webhook is unreachable.</p>
+        <div class="field">
+          <label for="webhookUrl">n8n webhook URL</label>
+          <input id="webhookUrl" type="url" placeholder="https://your-n8n.example.com/webhook/lead">
+        </div>
+        <p style="margin:14px 0 0"><button class="btn" id="saveSettings" type="button">Save settings</button></p>
+        <p class="sub" id="webhookStatus" style="margin-top:10px"></p>
+      </section>
+    </aside>
+  </div>
+</main>
+
+<footer>
+  LeadPulse AI demo — data lives in your browser (localStorage), seeded with realistic sample leads.
+  Scoring model: intent 40 · budget fit 30 · urgency 30 · HOT ≥ 75 · WARM 45–74 · COLD &lt; 45.
+  Connect the n8n workflow for LLM scoring, CRM sync and Slack/Telegram alerts.
+</footer>
+
+<dialog id="addDialog" aria-labelledby="addTitle">
+  <div class="dialog-body">
+    <div class="dialog-head"><div><h2 id="addTitle">Add &amp; qualify a lead</h2>
+      <p class="sub">Scored instantly with the shared LeadPulse model.</p></div>
+      <button class="icon-btn" type="button" data-close aria-label="Close">✕</button></div>
+    <form id="leadForm">
+      <div class="form-grid">
+        <div class="field"><label for="f-name">Name *</label><input id="f-name" required autocomplete="name"></div>
+        <div class="field"><label for="f-company">Company</label><input id="f-company" autocomplete="organization"></div>
+        <div class="field"><label for="f-email">Email</label><input id="f-email" type="email" autocomplete="email"></div>
+        <div class="field"><label for="f-source">Source</label>
+          <select id="f-source"><option>Website demo form</option><option>LinkedIn</option><option>Referral</option>
+          <option>Webinar</option><option>Blog</option><option>Community</option><option>Other</option></select></div>
+        <div class="field"><label for="f-budget">Budget (USD)</label><input id="f-budget" type="number" min="0" step="500" placeholder="15000"></div>
+        <div class="field"><label for="f-timeline">Timeline</label>
+          <select id="f-timeline"><option>immediate</option><option>this week</option><option selected>this month</option>
+          <option>this quarter</option><option>6 months</option><option>exploring</option><option>no timeline</option></select></div>
+        <div class="field full"><label for="f-message">What do they need? *</label>
+          <textarea id="f-message" required placeholder="e.g. We need pricing for a pilot across our sales team this quarter. Manual follow-up is losing us deals."></textarea></div>
+      </div>
+      <div class="result" id="formResult" aria-live="polite"></div>
+      <p style="display:flex;gap:10px;justify-content:flex-end;margin:18px 0 0">
+        <button class="btn" type="button" data-close>Cancel</button>
+        <button class="btn btn-primary" type="submit">Score &amp; save lead</button></p>
+    </form>
+  </div>
+</dialog>
+
+<dialog id="detailDialog" aria-labelledby="detailTitle">
+  <div class="dialog-body" id="detailBody"></div>
+</dialog>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script src="scoring.js"></script>
+<script>
+'use strict';
+const STORE_KEY = 'leadpulse.leads.v1';
+const SETTINGS_KEY = 'leadpulse.settings.v1';
+const TIER_COLORS = { HOT: '#f87171', WARM: '#fbbf24', COLD: '#60a5fa' };
+
+const SEED = [
+  ['Sara Mahmoud','Nile Retail Group','sara.mahmoud@nileretail.com',45000,'this month','Website demo form','We need pricing and a proposal to implement AI lead qualification across our sales team. Budget approved, decision maker is me, manual follow-up is our bottleneck and we are losing deals. Can we get a demo this week?'],
+  ['Mona ElDin','Delta Health','mona@deltahealth.com',80000,'immediate','Referral','Urgent: we want to buy and deploy this across the company. Procurement asked for a quote and contract terms. Our team is overwhelmed by manual qualification.'],
+  ['Omar Adel','Cairo Logistics','omar@cairologistics.com',12000,'this quarter','LinkedIn','Evaluating automation options for our department. Interested in a pilot and integration with our CRM. Please send pricing.'],
+  ['Hana Khalil','Orbit Fintech','hana@orbitfintech.com',30000,'this month','Website demo form','We are comparing vendors and need a demo plus pricing for our team. The manual process is slow and we want to implement this quarter.'],
+  ['Tarek Aziz','Sahara Foods','tarek@saharafoods.com',18000,'this quarter','Webinar','Our department struggles with slow follow-up. Interested in a trial and integration options, budget is being approved.'],
+  ['Lina Samy','Bright Studio','lina@brightstudio.co',4000,'6 months','Webinar','We are comparing tools for follow-up automation. A demo would help us understand fit before we plan budget.'],
+  ['Nour Hassan','MedCare Clinics','nour@medcare.example',9000,'this quarter','LinkedIn','Exploring AI automation for patient lead follow-up. Would like pricing guidance and a short demo for our team.'],
+  ['Adam Fathy','CloudNest','adam@cloudnest.io',6000,'6 months','Blog','Researching lead scoring for a small team. A pilot could work later this year if pricing fits.'],
+  ['Karim Nasser','','karim.nasser@gmail.com',null,'exploring','Blog','Just looking around, curious how AI scoring works. No rush.'],
+  ['Youssef Ali','Freelance','youssef.ali@yahoo.com',500,'no timeline','Community','Student working on a school project about sales automation, researching how scoring works.'],
+  ['Dina Mostafa','Palm Travel','dina@palmtravel.com',2500,'exploring','Community','Maybe someday we automate follow-ups. Just browsing for ideas right now.'],
+  ['Mostafa Reda','Reda Trading','mostafa@redatrading.com',null,'no timeline','Other','Send me general information about your services when you can.']
+].map((r, i) => makeLead({
+  name: r[0], company: r[1], email: r[2], budget: r[3], timeline: r[4], source: r[5], message: r[6]
+}, Date.now() - (12 - i) * 86400000));
+
+function makeLead(input, createdAt) {
+  const q = window.LeadScoring.scoreLead(input);
+  return Object.assign({}, input, {
+    id: 'lead-' + Math.random().toString(36).slice(2, 10),
+    createdAt: createdAt || Date.now(),
+    qualification: q
+  });
+}
+
+let leads = loadLeads();
+let tierFilter = 'ALL';
+
+function loadLeads() {
+  try {
+    const raw = localStorage.getItem(STORE_KEY);
+    if (raw) { const parsed = JSON.parse(raw); if (Array.isArray(parsed) && parsed.length) return parsed; }
+  } catch (e) { /* fall through to seed */ }
+  localStorage.setItem(STORE_KEY, JSON.stringify(SEED));
+  return SEED.slice();
+}
+function saveLeads() { localStorage.setItem(STORE_KEY, JSON.stringify(leads)); }
+function esc(s) {
+  return String(s == null ? '' : s).replace(/[&<>"']/g, (c) =>
+    ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+function money(v) { return v == null || v === '' ? '—' : '$' + Number(v).toLocaleString('en-US'); }
+function toast(msg) {
+  const el = document.getElementById('toast');
+  el.textContent = msg; el.classList.add('show');
+  setTimeout(() => el.classList.remove('show'), 3400);
+}
+
+function render() {
+  renderKpis(); renderDonut(); renderBars(); renderTable(); renderQueue();
+}
+
+function counts() {
+  const c = { HOT: 0, WARM: 0, COLD: 0 };
+  leads.forEach((l) => { c[l.qualification.tier] += 1; });
+  return c;
+}
+
+function renderKpis() {
+  const c = counts();
+  const avg = leads.length ? Math.round(leads.reduce((s, l) => s + l.qualification.score, 0) / leads.length) : 0;
+  const pipeline = leads.filter((l) => l.qualification.tier !== 'COLD')
+    .reduce((s, l) => s + (Number(l.budget) || 0), 0);
+  const cards = [
+    [leads.length, 'Total leads', 'in pipeline'],
+    [c.HOT, 'HOT leads', 'call within 15 min', TIER_COLORS.HOT],
+    [c.WARM, 'WARM leads', 'nurture sequence', TIER_COLORS.WARM],
+    [c.COLD, 'COLD leads', 'long-term memory', TIER_COLORS.COLD],
+    [avg, 'Average score', 'intent · budget · urgency'],
+    [money(pipeline), 'Qualified pipeline', 'HOT + WARM budget']
+  ];
+  document.getElementById('kpis').innerHTML = cards.map(([num, lbl, delta, color]) =>
+    '<div class="card kpi"><div class="num">' + (color ? '<span class="dot" style="background:' + color + '"></span>' : '') +
+    esc(num) + '</div><div class="lbl">' + esc(lbl) + '</div><div class="delta">' + esc(delta) + '</div></div>'
+  ).join('');
+}
+
+function renderDonut() {
+  const c = counts(); const total = Math.max(1, leads.length);
+  const r = 52, circ = 2 * Math.PI * r; let offset = 0; let circles = '';
+  for (const tier of ['HOT', 'WARM', 'COLD']) {
+    const frac = c[tier] / total;
+    circles += '<circle cx="70" cy="70" r="' + r + '" fill="none" stroke="' + TIER_COLORS[tier] +
+      '" stroke-width="17" stroke-dasharray="' + (frac * circ).toFixed(1) + ' ' + circ.toFixed(1) +
+      '" stroke-dashoffset="' + (-offset * circ).toFixed(1) + '" transform="rotate(-90 70 70)"/>';
+    offset += frac;
+  }
+  document.getElementById('donut').innerHTML =
+    '<svg width="140" height="140" viewBox="0 0 140 140">' + circles +
+    '<text x="70" y="66" text-anchor="middle" fill="#e8f4f4" font-size="24" font-weight="800">' + leads.length + '</text>' +
+    '<text x="70" y="86" text-anchor="middle" fill="#8fb3b8" font-size="11">leads</text></svg>';
+  document.getElementById('donutLegend').innerHTML = ['HOT', 'WARM', 'COLD'].map((t) =>
+    '<span><span class="dot" style="background:' + TIER_COLORS[t] + '"></span>' + t + ' — ' + c[t] +
+    ' (' + Math.round(c[t] / total * 100) + '%)</span>').join('');
+}
+
+function renderBars() {
+  const bands = [[0, 19], [20, 39], [40, 59], [60, 79], [80, 100]];
+  const vals = bands.map(([lo, hi]) => leads.filter((l) =>
+    l.qualification.score >= lo && l.qualification.score <= hi).length);
+  const max = Math.max(1, ...vals);
+  document.getElementById('bars').innerHTML =
+    '<svg width="100%" height="150" viewBox="0 0 320 150" preserveAspectRatio="none" aria-hidden="true">' +
+    vals.map((v, i) => {
+      const h = Math.round(v / max * 104), x = 18 + i * 62;
+      return '<rect x="' + x + '" y="' + (118 - h) + '" width="38" height="' + h + '" rx="6" fill="#2dd4bf" opacity="' +
+        (0.45 + i * 0.13) + '"/><text x="' + (x + 19) + '" y="' + (110 - h) +
+        '" text-anchor="middle" fill="#e8f4f4" font-size="13" font-weight="700">' + v + '</text>' +
+        '<text x="' + (x + 19) + '" y="138" text-anchor="middle" fill="#8fb3b8" font-size="11">' +
+        bands[i][0] + '–' + bands[i][1] + '</text>';
+    }).join('') + '</svg>';
+}
+
+function visibleLeads() {
+  const q = document.getElementById('search').value.trim().toLowerCase();
+  const sort = document.getElementById('sortBy').value;
+  let rows = leads.filter((l) =>
+    (tierFilter === 'ALL' || l.qualification.tier === tierFilter) &&
+    (!q || [l.name, l.company, l.email, l.source].join(' ').toLowerCase().includes(q)));
+  rows.sort((a, b) => sort === 'newest' ? b.createdAt - a.createdAt
+    : sort === 'budget' ? (Number(b.budget) || 0) - (Number(a.budget) || 0)
+    : b.qualification.score - a.qualification.score);
+  return rows;
+}
+
+function renderTable() {
+  const rows = visibleLeads();
+  document.getElementById('leadRows').innerHTML = rows.map((l) => {
+    const q = l.qualification;
+    return '<tr tabindex="0" data-id="' + esc(l.id) + '" aria-label="Open ' + esc(l.name) + '">' +
+      '<td><div class="lead-name">' + esc(l.name) + '</div><div class="lead-co">' + esc(l.company || l.email || '') + '</div></td>' +
+      '<td><span class="badge badge-' + q.tier + '">' + q.tier + '</span></td>' +
+      '<td><strong>' + q.score + '</strong><div class="scorebar"><i style="width:' + q.score + '%"></i></div></td>' +
+      '<td>' + money(l.budget) + '</td><td>' + esc(l.timeline || '—') + '</td><td>' + esc(l.source || '—') + '</td></tr>';
+  }).join('');
+  document.getElementById('emptyState').hidden = rows.length > 0;
+  document.querySelectorAll('#leadRows tr').forEach((tr) => {
+    tr.addEventListener('click', () => openDetail(tr.dataset.id));
+    tr.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openDetail(tr.dataset.id); } });
+  });
+}
+
+function queueItems() {
+  const order = { HOT: 0, WARM: 1, COLD: 2 };
+  return leads.slice().sort((a, b) =>
+    order[a.qualification.tier] - order[b.qualification.tier] ||
+    b.qualification.score - a.qualification.score).slice(0, 6).map((l) => {
+      const t = l.qualification.tier;
+      return {
+        when: t === 'HOT' ? 'NOW' : t === 'WARM' ? 'TODAY' : '60–90D',
+        title: (t === 'HOT' ? 'Call ' : t === 'WARM' ? 'Nurture ' : 'Re-qualify ') + l.name +
+          (l.company ? ' · ' + l.company : ''),
+        detail: l.qualification.next_action
+      };
+    });
+}
+
+function renderQueue() {
+  const items = queueItems();
+  document.getElementById('queueList').innerHTML = items.length ? items.map((i) =>
+    '<div class="queue-item"><span class="when">' + esc(i.when) + '</span><div><strong>' + esc(i.title) +
+    '</strong><p>' + esc(i.detail) + '</p></div></div>').join('')
+    : '<div class="empty">No follow-ups yet. Add a lead to generate routing.</div>';
+}
+
+function qualificationHtml(q) {
+  return '<p style="margin:0 0 4px"><span class="badge badge-' + q.tier + '">' + q.tier + '</span> ' +
+    '<strong style="font-size:1.25rem">' + q.score + '/100</strong> ' +
+    '<span style="color:var(--muted)">intent ' + q.intent + ' · budget fit ' + q.budget_fit +
+    ' · urgency ' + q.urgency + ' · scored by ' + esc(q.scored_by) + '</span></p>' +
+    '<ul class="reasoning">' + q.reasoning.map((r) => '<li>' + esc(r) + '</li>').join('') + '</ul>' +
+    '<p><strong>Next action:</strong> ' + esc(q.next_action) + '</p>' +
+    '<p style="margin-bottom:6px"><strong>Follow-up message</strong></p><div class="msg">' +
+    esc(q.follow_up_message) + '</div>';
+}
+
+function openDetail(id) {
+  const lead = leads.find((l) => l.id === id);
+  if (!lead) return;
+  document.getElementById('detailBody').innerHTML =
+    '<div class="dialog-head"><div><h2 id="detailTitle">' + esc(lead.name) + '</h2>' +
+    '<p class="sub">' + esc(lead.company || 'Independent') + ' · ' + esc(lead.source || '') + ' · ' +
+    new Date(lead.createdAt).toLocaleDateString() + '</p></div>' +
+    '<button class="icon-btn" type="button" data-close aria-label="Close">✕</button></div>' +
+    '<div class="drawer-meta">' +
+    '<div><span>Email</span>' + esc(lead.email || '—') + '</div>' +
+    '<div><span>Budget</span>' + money(lead.budget) + '</div>' +
+    '<div><span>Timeline</span>' + esc(lead.timeline || '—') + '</div>' +
+    '<div><span>Subscores</span>intent ' + lead.qualification.subscores.intent + '/40 · budget ' +
+    lead.qualification.subscores.budget + '/30 · urgency ' + lead.qualification.subscores.urgency + '/30</div></div>' +
+    '<p style="margin-bottom:6px"><strong>Lead message</strong></p><div class="msg">' + esc(lead.message) + '</div>' +
+    '<div style="margin-top:16px">' + qualificationHtml(lead.qualification) + '</div>' +
+    '<p style="display:flex;gap:10px;justify-content:flex-end;margin:18px 0 0">' +
+    '<button class="btn" type="button" id="deleteLead">Delete lead</button>' +
+    '<button class="btn btn-primary" type="button" data-close>Done</button></p>';
+  const dialog = document.getElementById('detailDialog');
+  dialog.showModal();
+  bindClose(dialog);
+  document.getElementById('deleteLead').addEventListener('click', () => {
+    leads = leads.filter((l) => l.id !== id);
+    saveLeads(); dialog.close(); render(); toast('Lead deleted.');
+  });
+}
+
+function bindClose(dialog) {
+  dialog.querySelectorAll('[data-close]').forEach((b) =>
+    b.addEventListener('click', () => dialog.close()));
+}
+
+async function postToWebhook(lead) {
+  let url = '';
+  try { url = (JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}').webhookUrl || '').trim(); } catch (e) { url = ''; }
+  if (!url) return;
+  try {
+    const res = await fetch(url, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        name: lead.name, company: lead.company, email: lead.email, budget: lead.budget,
+        timeline: lead.timeline, source: lead.source, message: lead.message
+      })
+    });
+    toast(res.ok ? 'Lead also sent to n8n webhook.' : 'Saved locally. Webhook returned ' + res.status + '.');
+  } catch (e) {
+    toast('Saved locally. n8n webhook unreachable — check Settings.');
+  }
+}
+
+document.getElementById('openAdd').addEventListener('click', () => {
+  const d = document.getElementById('addDialog');
+  document.getElementById('formResult').className = 'result';
+  d.showModal(); bindClose(d);
+  document.getElementById('f-name').focus();
+});
+
+document.getElementById('leadForm').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const budgetRaw = document.getElementById('f-budget').value;
+  const lead = makeLead({
+    name: document.getElementById('f-name').value.trim(),
+    company: document.getElementById('f-company').value.trim(),
+    email: document.getElementById('f-email').value.trim(),
+    source: document.getElementById('f-source').value,
+    budget: budgetRaw === '' ? null : Number(budgetRaw),
+    timeline: document.getElementById('f-timeline').value,
+    message: document.getElementById('f-message').value.trim()
+  });
+  leads.unshift(lead); saveLeads(); render();
+  const box = document.getElementById('formResult');
+  box.innerHTML = qualificationHtml(lead.qualification);
+  box.className = 'result show';
+  toast(lead.name + ' qualified as ' + lead.qualification.tier + ' (' + lead.qualification.score + '/100).');
+  postToWebhook(lead);
+  e.target.reset();
+});
+
+document.getElementById('search').addEventListener('input', renderTable);
+document.getElementById('sortBy').addEventListener('change', renderTable);
+document.getElementById('tierFilters').addEventListener('click', (e) => {
+  const btn = e.target.closest('[data-tier]');
+  if (!btn) return;
+  tierFilter = btn.dataset.tier;
+  document.querySelectorAll('#tierFilters .chip').forEach((c) =>
+    c.setAttribute('aria-pressed', String(c === btn)));
+  renderTable();
+});
+
+document.getElementById('exportCsv').addEventListener('click', () => {
+  const head = ['name','company','email','budget','timeline','source','score','tier','intent','budget_fit','urgency','next_action','created_at'];
+  const cell = (v) => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"';
+  const csv = [head.join(',')].concat(leads.map((l) => [
+    l.name, l.company, l.email, l.budget, l.timeline, l.source,
+    l.qualification.score, l.qualification.tier, l.qualification.intent,
+    l.qualification.budget_fit, l.qualification.urgency, l.qualification.next_action,
+    new Date(l.createdAt).toISOString()
+  ].map(cell).join(','))).join('\n');
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
+  a.download = 'leadpulse-leads.csv'; a.click();
+  URL.revokeObjectURL(a.href);
+  toast('CSV exported (' + leads.length + ' leads).');
+});
+
+document.getElementById('resetDemo').addEventListener('click', () => {
+  leads = SEED.slice(); saveLeads(); render(); toast('Demo data reset (12 sample leads).');
+});
+
+(function initSettings() {
+  let saved = {};
+  try { saved = JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}'); } catch (e) { saved = {}; }
+  if (saved.webhookUrl) document.getElementById('webhookUrl').value = saved.webhookUrl;
+  document.getElementById('saveSettings').addEventListener('click', () => {
+    const webhookUrl = document.getElementById('webhookUrl').value.trim();
+    localStorage.setItem(SETTINGS_KEY, JSON.stringify({ webhookUrl }));
+    document.getElementById('webhookStatus').textContent = webhookUrl
+      ? 'New leads will also be POSTed to this webhook.'
+      : 'Webhook disabled. GUI scoring runs fully offline.';
+    toast('Settings saved.');
+  });
+})();
+
+render();
+</script>
+</body>
+</html>

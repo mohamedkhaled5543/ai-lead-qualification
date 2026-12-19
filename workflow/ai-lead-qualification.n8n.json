@@ -1,0 +1,587 @@
+{
+  "name": "AI Lead Qualification & Sales Automation",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## AI Lead Qualification & Sales Automation\nWebhook lead → validate → LLM structured scoring (rule-based fallback) → HOT/WARM/COLD routing → memory store → scored response.\n\nSet env vars: `OPENAI_API_KEY`, `SLACK_WEBHOOK_URL`, `CRM_API_URL`, `MEMORY_API_URL` (see .env.example).",
+        "height": 200,
+        "width": 520,
+        "color": 5
+      },
+      "id": "9c31ee17-b097-4dc7-8178-5876eb252a4a",
+      "name": "Note — Overview",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -760,
+        -420
+      ]
+    },
+    {
+      "parameters": {
+        "content": "### AI scoring\nOpenAI-compatible chat completions call. Swap URL/model for any compatible provider. If it fails or returns invalid JSON, the next Code node applies the documented rule-based model — the workflow never drops a lead.",
+        "height": 180,
+        "width": 460,
+        "color": 4
+      },
+      "id": "c6018191-ac65-49c6-94e0-1291ccc62cd7",
+      "name": "Note — AI scoring",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        40,
+        -420
+      ]
+    },
+    {
+      "parameters": {
+        "content": "### Tier routing\n**HOT**: sales alert + CRM opportunity + follow-up task.\n**WARM**: nurture email sequence queue.\n**COLD**: long-term nurture.\nAll tiers are written to memory so re-engagement can be re-scored with history.",
+        "height": 190,
+        "width": 460,
+        "color": 3
+      },
+      "id": "07d515ea-6981-483b-9e7e-4f9abc5a003d",
+      "name": "Note — Routing",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        760,
+        -460
+      ]
+    },
+    {
+      "parameters": {
+        "content": "### Memory + response\nEvery scored lead is stored (lead_history) before responding, so the GUI/CRM can show history and the next touch can reference it. Response matches examples/scored-response.json.",
+        "height": 180,
+        "width": 460,
+        "color": 6
+      },
+      "id": "40c028d5-94ca-4f8c-9304-4c407312f5f5",
+      "name": "Note — Memory & response",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1500,
+        -420
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "lead",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "9c5d262f-a73b-4f30-b92e-c8867fb3bdf6",
+      "name": "Lead Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        -560,
+        0
+      ],
+      "webhookId": "efeb9583-af4b-46ec-803f-e11e201c2032"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Validate + normalize the incoming lead. Accepts raw JSON or { body: {...} }.\nconst raw = $input.first().json;\nconst src = raw.body && typeof raw.body === 'object' ? raw.body : raw;\nconst clean = (v) => (v === undefined || v === null ? '' : String(v).trim());\nconst lead = {\n  name: clean(src.name),\n  company: clean(src.company),\n  email: clean(src.email).toLowerCase(),\n  phone: clean(src.phone),\n  budget: src.budget === '' || src.budget == null ? null : Number(String(src.budget).replace(/[^0-9.]/g, '')) || null,\n  timeline: clean(src.timeline) || 'unknown',\n  source: clean(src.source) || 'webhook',\n  message: clean(src.message || src.need || src.notes),\n  received_at: new Date().toISOString(),\n};\nconst errors = [];\nif (!lead.name) errors.push('name is required');\nif (!lead.message) errors.push('message/need is required');\nif (lead.email && !/^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$/.test(lead.email)) errors.push('email looks invalid');\nif (errors.length) throw new Error('Invalid lead payload: ' + errors.join('; '));\nreturn [{ json: { lead } }];"
+      },
+      "id": "d8843e0c-cd13-4eaa-98d9-1a7fec21c1c4",
+      "name": "Validate & Normalize Lead",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -320,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.OPENAI_BASE_URL || 'https://api.openai.com/v1' }}/chat/completions",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{ $env.OPENAI_API_KEY }}"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ model: $env.OPENAI_MODEL || 'gpt-4o-mini', temperature: 0.2, response_format: { type: 'json_object' }, messages: [ { role: 'system', content: \"You are a B2B lead qualification analyst. Score the lead 0-100 using intent (40), budget fit (30) and urgency (30). Tier: HOT >= 75, WARM 45-74, COLD < 45. Respond with ONLY a JSON object: {\\\"score\\\": number, \\\"tier\\\": \\\"HOT|WARM|COLD\\\", \\\"intent\\\": \\\"high|medium|low\\\", \\\"budget_fit\\\": \\\"high|medium|low\\\", \\\"urgency\\\": \\\"high|medium|low\\\", \\\"subscores\\\": {\\\"intent\\\": number, \\\"budget\\\": number, \\\"urgency\\\": number}, \\\"reasoning\\\": [string], \\\"next_action\\\": string, \\\"follow_up_message\\\": string}. Be conservative: vague, student or casual-browsing leads are COLD.\" }, { role: 'user', content: 'Qualify this lead:\\n' + JSON.stringify($json.lead, null, 2) } ] }) }}",
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "id": "9505b5a4-f4b5-4a0f-9b84-939e007030c7",
+      "name": "AI Score Lead (LLM)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -60,
+        0
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Parse the LLM structured output. If the AI call failed or the JSON is\n// invalid, fall back to the same rule-based model as gui/scoring.js\n// (intent 40 / budget 30 / urgency 30, HOT >= 75, WARM >= 45).\nconst lead = $('Validate & Normalize Lead').first().json.lead;\nconst ai = $input.first().json || {};\n\nfunction tierFor(s){ return s >= 75 ? 'HOT' : s >= 45 ? 'WARM' : 'COLD'; }\nfunction nextAction(t){\n  if (t === 'HOT') return 'Immediate sales alert: call within 15 minutes, send proposal slot, create CRM opportunity.';\n  if (t === 'WARM') return 'Start nurture sequence: personalised email today, demo invite in 3 days, re-score on engagement.';\n  return 'Long-term nurture: add to monthly newsletter and memory store; re-qualify in 60-90 days.';\n}\nfunction followUp(t){\n  const first = (lead.name || 'there').split(/\\s+/)[0];\n  const co = lead.company ? ' at ' + lead.company : '';\n  if (t === 'HOT') return `Hi ${first}, thanks for reaching out${co}. Based on your timeline and requirements, I can share a tailored proposal and a short demo this week. Would tomorrow morning work for a 20-minute call?`;\n  if (t === 'WARM') return `Hi ${first}, thanks for your interest${co}. I put together a short overview of how teams like yours solve this, plus pricing guidance. Want me to send it over, or book a quick demo?`;\n  return `Hi ${first}, thanks for getting in touch${co}. I will keep you posted with practical resources on this topic, and whenever the timing is right we can pick it up from there.`;\n}\nfunction label(sub, max){ const r = sub / max; return r >= 0.75 ? 'high' : r >= 0.45 ? 'medium' : 'low'; }\n\nfunction ruleBased(){\n  const text = lead.message || '';\n  const signals = [\n    [/\\b(buy|purchase|sign (a )?contract|procurement|vendor selection)\\b/i, 12, 'explicit buying language'],\n    [/\\b(pricing|price|quote|quotation|cost|proposal)\\b/i, 9, 'asks about pricing/proposal'],\n    [/\\b(demo|trial|pilot|proof of concept|poc)\\b/i, 8, 'requests demo/trial/pilot'],\n    [/\\b(implement|deploy|roll ?out|integrate|integration|migrate)\\b/i, 7, 'implementation/integration intent'],\n    [/\\b(decision|approve|approval|budget approved|sign[- ]off)\\b/i, 7, 'decision process mentioned'],\n    [/\\b(pain|problem|struggling|manual|slow|losing|bottleneck|overwhelmed)\\b/i, 5, 'describes a concrete pain point'],\n    [/\\b(team|department|company[- ]wide|across|scale|scaling)\\b/i, 4, 'team/company-wide scope'],\n    [/\\b(compare|comparing|alternative|competitor|evaluating|evaluation)\\b/i, 4, 'actively evaluating options'],\n    [/\\b(just (looking|browsing|curious)|maybe someday|no rush|research only)\\b/i, -10, 'casual browsing language'],\n    [/\\b(student|homework|assignment|thesis|school project)\\b/i, -14, 'non-commercial context'],\n  ];\n  let intent = 6; const reasoning = [];\n  for (const [re, pts, why] of signals) if (re.test(text)) { intent += pts; reasoning.push(`${pts >= 0 ? '+' : ''}${pts} intent: ${why}`); }\n  if (lead.company) { intent += 3; reasoning.push('+3 intent: named company'); }\n  if (lead.email && !/@(gmail|yahoo|hotmail|outlook|icloud)\\./i.test(lead.email)) { intent += 3; reasoning.push('+3 intent: business email domain'); }\n  if (text.trim().length >= 140) { intent += 3; reasoning.push('+3 intent: detailed requirement message'); }\n  intent = Math.max(0, Math.min(40, intent));\n\n  let budgetScore = 8;\n  if (lead.budget != null) {\n    budgetScore = lead.budget >= 50000 ? 30 : lead.budget >= 20000 ? 26 : lead.budget >= 10000 ? 22\n      : lead.budget >= 5000 ? 17 : lead.budget >= 2000 ? 12 : lead.budget >= 1 ? 7 : 2;\n  }\n  reasoning.push(`+${budgetScore} budget fit (budget: ${lead.budget ?? 'not stated'})`);\n\n  const tl = String(lead.timeline || '').toLowerCase();\n  let urgencyScore = 8;\n  if (/(immediate|asap|urgent|this week|right away|now)/.test(tl)) urgencyScore = 30;\n  else if (/(this month|30 days|2 weeks|few weeks|by end of month)/.test(tl)) urgencyScore = 26;\n  else if (/(this quarter|q[1-4]|60 days|90 days|2 months|3 months)/.test(tl)) urgencyScore = 20;\n  else if (/(6 months|half year|later this year|next quarter)/.test(tl)) urgencyScore = 12;\n  else if (/(exploring|research|no timeline|someday|next year|unknown)/.test(tl)) urgencyScore = 5;\n  else if (tl) urgencyScore = 14;\n  reasoning.push(`+${urgencyScore} urgency (timeline: ${lead.timeline || 'not stated'})`);\n\n  const score = Math.max(0, Math.min(100, Math.round(intent + budgetScore + urgencyScore)));\n  const tier = tierFor(score);\n  return {\n    score, tier,\n    intent: label(intent, 40), budget_fit: label(budgetScore, 30), urgency: label(urgencyScore, 30),\n    subscores: { intent, budget: budgetScore, urgency: urgencyScore },\n    reasoning, next_action: nextAction(tier), follow_up_message: followUp(tier),\n    scored_by: 'rule-based-fallback',\n  };\n}\n\nlet qualification = null;\ntry {\n  const content = ai.choices?.[0]?.message?.content ?? ai.output ?? ai.text ?? '';\n  const parsed = typeof content === 'string' ? JSON.parse(content) : content;\n  const score = Number(parsed?.score);\n  if (Number.isFinite(score) && score >= 0 && score <= 100) {\n    const tier = ['HOT','WARM','COLD'].includes(parsed.tier) ? parsed.tier : tierFor(score);\n    const pick = (v) => (['high','medium','low'].includes(v) ? v : 'medium');\n    qualification = {\n      score: Math.round(score), tier,\n      intent: pick(parsed.intent), budget_fit: pick(parsed.budget_fit), urgency: pick(parsed.urgency),\n      subscores: parsed.subscores || null,\n      reasoning: Array.isArray(parsed.reasoning) ? parsed.reasoning.map(String) : [String(parsed.reasoning || 'AI-scored lead')],\n      next_action: String(parsed.next_action || nextAction(tier)),\n      follow_up_message: String(parsed.follow_up_message || followUp(tier)),\n      scored_by: 'ai',\n    };\n  }\n} catch (e) { qualification = null; }\nif (!qualification) qualification = ruleBased();\n\nconst routing = qualification.tier === 'HOT'\n  ? 'HOT -> sales alert + CRM opportunity + follow-up task'\n  : qualification.tier === 'WARM'\n    ? 'WARM -> nurture email sequence queue'\n    : 'COLD -> long-term nurture + memory store';\n\nreturn [{ json: { lead, qualification, routing } }];"
+      },
+      "id": "c425b3b8-dedf-4e2e-8160-853582849c09",
+      "name": "Parse AI Output / Rule Fallback",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict"
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.qualification.tier }}",
+                    "rightValue": "HOT",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "HOT"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict"
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.qualification.tier }}",
+                    "rightValue": "WARM",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "WARM"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict"
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.qualification.tier }}",
+                    "rightValue": "COLD",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "COLD"
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra"
+        }
+      },
+      "id": "34a3f6e9-1476-440d-9daf-fd4460993e82",
+      "name": "Route by Tier",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        500,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.SLACK_WEBHOOK_URL }}",
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ text: '🔥 HOT lead (' + $json.qualification.score + '/100): ' + $json.lead.name + ' — ' + ($json.lead.company || 'no company') + ' | budget ' + ($json.lead.budget ?? 'unknown') + ' | ' + $json.lead.timeline + '\\nNext: ' + $json.qualification.next_action }) }}",
+        "options": {
+          "timeout": 15000
+        }
+      },
+      "id": "a77117df-83b0-48e8-be0b-346373d0c208",
+      "name": "HOT — Sales Alert (Slack/Telegram)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        780,
+        -220
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.CRM_API_URL }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{ $env.CRM_API_KEY }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ type: 'opportunity', stage: 'qualified-hot', lead: $json.lead, qualification: $json.qualification, task: { title: 'Call HOT lead within 15 minutes', due: 'now', message: $json.qualification.follow_up_message } }) }}",
+        "options": {
+          "timeout": 15000
+        }
+      },
+      "id": "681404a3-7021-4bb4-99fb-261005f09d05",
+      "name": "HOT — CRM Opportunity + Follow-up Task",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1060,
+        -220
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.NURTURE_API_URL || $env.CRM_API_URL }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{ $env.CRM_API_KEY }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ type: 'nurture-enrollment', sequence: 'warm-lead-3-step', lead: $json.lead, qualification: $json.qualification, first_email: $json.qualification.follow_up_message }) }}",
+        "options": {
+          "timeout": 15000
+        }
+      },
+      "id": "5e95b31c-4f09-4146-baf9-65613697b763",
+      "name": "WARM — Nurture Email Queue",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        780,
+        0
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.NURTURE_API_URL || $env.CRM_API_URL }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{ $env.CRM_API_KEY }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ type: 'nurture-enrollment', sequence: 'cold-monthly-newsletter', requalify_in_days: 75, lead: $json.lead, qualification: $json.qualification }) }}",
+        "options": {
+          "timeout": 15000
+        }
+      },
+      "id": "5254dc3e-c044-417e-bec0-475af39c8bfc",
+      "name": "COLD — Long-term Nurture",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        780,
+        220
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Shape the memory record. Point the next HTTP node at Postgres/Supabase/\n// Sheets/CRM, or swap it for a native Postgres node writing to lead_history:\n// (email, company, tier, score, reasoning jsonb, next_action, created_at).\nconst { lead, qualification, routing } = $('Parse AI Output / Rule Fallback').first().json;\nreturn [{ json: {\n  lead, qualification, routing,\n  memory_record: {\n    email: lead.email, name: lead.name, company: lead.company, source: lead.source,\n    budget: lead.budget, timeline: lead.timeline, message: lead.message,\n    score: qualification.score, tier: qualification.tier,\n    intent: qualification.intent, budget_fit: qualification.budget_fit, urgency: qualification.urgency,\n    reasoning: qualification.reasoning, next_action: qualification.next_action,\n    follow_up_message: qualification.follow_up_message, scored_by: qualification.scored_by,\n    routing, created_at: new Date().toISOString(),\n  },\n} }];"
+      },
+      "id": "227af33b-fca3-420d-bea2-fe5b7f676996",
+      "name": "Shape Memory Record",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1360,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.MEMORY_API_URL }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{ $env.MEMORY_API_KEY }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.memory_record) }}",
+        "options": {
+          "timeout": 15000
+        }
+      },
+      "id": "fce4600b-9529-467c-bb1b-6b15066c717e",
+      "name": "Store Lead Memory",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1640,
+        0
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ ok: true, lead: $('Parse AI Output / Rule Fallback').first().json.lead, qualification: $('Parse AI Output / Rule Fallback').first().json.qualification, routing: $('Parse AI Output / Rule Fallback').first().json.routing, memory: 'stored in lead_history' }) }}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "id": "003eb3e6-516e-431a-bb41-4ae344ce8241",
+      "name": "Respond with Scored Lead",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        1920,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "Lead Webhook": {
+      "main": [
+        [
+          {
+            "node": "Validate & Normalize Lead",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate & Normalize Lead": {
+      "main": [
+        [
+          {
+            "node": "AI Score Lead (LLM)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Score Lead (LLM)": {
+      "main": [
+        [
+          {
+            "node": "Parse AI Output / Rule Fallback",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse AI Output / Rule Fallback": {
+      "main": [
+        [
+          {
+            "node": "Route by Tier",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route by Tier": {
+      "main": [
+        [
+          {
+            "node": "HOT — Sales Alert (Slack/Telegram)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "WARM — Nurture Email Queue",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "COLD — Long-term Nurture",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Shape Memory Record",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HOT — Sales Alert (Slack/Telegram)": {
+      "main": [
+        [
+          {
+            "node": "HOT — CRM Opportunity + Follow-up Task",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HOT — CRM Opportunity + Follow-up Task": {
+      "main": [
+        [
+          {
+            "node": "Shape Memory Record",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "WARM — Nurture Email Queue": {
+      "main": [
+        [
+          {
+            "node": "Shape Memory Record",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "COLD — Long-term Nurture": {
+      "main": [
+        [
+          {
+            "node": "Shape Memory Record",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Shape Memory Record": {
+      "main": [
+        [
+          {
+            "node": "Store Lead Memory",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Store Lead Memory": {
+      "main": [
+        [
+          {
+            "node": "Respond with Scored Lead",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveManualExecutions": true
+  },
+  "pinData": {
+    "Lead Webhook": [
+      {
+        "json": {
+          "body": {
+            "name": "Sara Mahmoud",
+            "company": "Nile Retail Group",
+            "email": "sara.mahmoud@nileretail.com",
+            "budget": 45000,
+            "timeline": "this month",
+            "source": "Website demo form",
+            "message": "We need pricing and a proposal to implement AI lead qualification across our sales team. Budget approved, manual follow-up is our bottleneck. Can we get a demo this week?"
+          }
+        }
+      }
+    ]
+  },
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": [
+    {
+      "name": "ai-automation"
+    },
+    {
+      "name": "lead-qualification"
+    },
+    {
+      "name": "sales"
+    }
+  ]
+}

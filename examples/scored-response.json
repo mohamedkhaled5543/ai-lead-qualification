@@ -1,0 +1,39 @@
+{
+  "ok": true,
+  "lead": {
+    "name": "Sara Mahmoud",
+    "company": "Nile Retail Group",
+    "email": "sara.mahmoud@nileretail.com",
+    "source": "Website demo form"
+  },
+  "qualification": {
+    "score": 92,
+    "tier": "HOT",
+    "intent": "high",
+    "budget_fit": "high",
+    "urgency": "high",
+    "subscores": {
+      "intent": 40,
+      "budget": 26,
+      "urgency": 26
+    },
+    "reasoning": [
+      "+9 intent: asks about pricing/proposal",
+      "+8 intent: requests demo/trial/pilot",
+      "+7 intent: implementation/integration intent",
+      "+7 intent: decision process mentioned",
+      "+5 intent: describes a concrete pain point",
+      "+4 intent: team/company-wide scope",
+      "+3 intent: named company",
+      "+3 intent: business email domain",
+      "+3 intent: detailed requirement message",
+      "+26 budget: strong budget ($20k-$50k)",
+      "+26 urgency: within ~30 days"
+    ],
+    "next_action": "Immediate sales alert: call within 15 minutes, send proposal slot, create CRM opportunity.",
+    "follow_up_message": "Hi Sara, thanks for reaching out at Nile Retail Group. Based on your timeline and requirements, I can share a tailored proposal and a short demo this week. Would tomorrow morning work for a 20-minute call?",
+    "scored_by": "rule-based"
+  },
+  "routing": "HOT -> sales alert + CRM opportunity + follow-up task",
+  "memory": "stored in lead_history"
+}
